@@ -84,9 +84,11 @@ duplicating detail here.
   tested and working (`mailer:test`).
 - **Async sending is the default on `cron`/`worker` (2026-12-16)**: cron
   only queues, worker sends; `entrypoint.sh` forces the queue DSNs on both.
-  **Not yet confirmed in production**: an earlier try (2026-09-05) was
-  rolled back because email stopped arriving, root cause unknown. On the
-  next deploy of each client, follow the checks in
+  Confirmed in production on `mkt.trilhasdearuanda.com.br` (2026-12-17: a
+  segment email to 3 contacts was queued by cron and delivered). Other
+  clients not yet checked; an earlier try (2026-09-05) was rolled back
+  because email stopped arriving, root cause unknown. On the next deploy
+  of each client, follow the checks in
   `docs/project/DEPLOYMENT.md` ("Async sending"); see also
   `docs/project/TROUBLESHOOTING.md`.
 - **Configuration-screen settings now persist (2026-10-28)**: they used to

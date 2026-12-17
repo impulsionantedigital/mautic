@@ -160,7 +160,9 @@ the sending domain in SES *before* wiring up `MAUTIC_MAILER_DSN` /
 
 **Status: root cause still not diagnosed.** On 2026-12-16 the code was
 changed to force async on `cron`/`worker` (see DECISIONS, "Cron only
-queues"), so this must be re-tested on the next deploy.
+queues"). Queued sending then worked on `mkt.trilhasdearuanda.com.br`
+(2026-12-17), so the setup itself is sound; re-test each other client on
+its next deploy.
 
 **Symptom (2026-09-05):** after setting `MAUTIC_MESSENGER_DSN_EMAIL`/`_HIT`
 to `doctrine://default?queue_name=...` on all three apps, `worker` logged
@@ -180,6 +182,21 @@ through the queue.
 - Rows piling up in `messenger_messages`: the worker isn't consuming.
 - Empty table but no email: it was discarded after its retries. Look for
   `Removing from transport` in the worker's `var/logs/prod-<date>.php`.
+
+## Scheduled segment email never sends (0 sent, no error)
+
+**Symptom (2026-12-17):** a published segment email whose start time had
+passed stayed at 0 sent, with cron and worker healthy.
+
+**Root cause:** with "Continue sending" off, Mautic only sends to contacts
+who joined the segment **before** the email's start time
+(`EmailModel::getPendingLeads`). Here the start was earlier than the
+contacts' entry. A start time read in UTC instead of local time causes the
+same thing: the email starts 3h earlier than typed for Brasilia.
+
+**Fix:** turn "Continue sending" on, or reschedule to a time after the
+contacts joined. Set the timezone in the user profile or with
+`MAUTIC_DEFAULT_TIMEZONE`.
 
 ## All contacts/segments vanished after a deploy
 
