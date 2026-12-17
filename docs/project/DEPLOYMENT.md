@@ -70,23 +70,17 @@ MAUTIC_ASSET_ALLOWED_EXTENSIONS=csv,doc,docx,epub,gif,jpg,jpeg,mpg,mpeg,mp3,odt,
   at build time (`media/js/libraries.js`, `media/css/libraries.css`,
   `media/css/offline.css`), and mounting an empty host directory over the
   whole tree hides those, forcing a slow/broken runtime regeneration on
-  every boot (see `docs/project/TROUBLESHOOTING.md`). **Before saving**,
-  SSH into the EasyPanel server and run:
+  every boot (see `docs/project/TROUBLESHOOTING.md`). Create the host
+  folders **before saving** (Swarm bind mounts fail if the host path doesn't
+  exist). Full steps, in Portuguese: `docs/easypanel-montagens.md`. To print
+  the exact commands and mounts for an instance:
   ```bash
-  mkdir -p /etc/easypanel/mautic-media-<slug>/{files,images,assets}
-  chmod -R 777 /etc/easypanel/mautic-media-<slug>
-  mkdir -p /etc/easypanel/mautic-config-<slug>
-  chown 33:33 /etc/easypanel/mautic-config-<slug>   # www-data; holds DB password, so no 777
-  chmod 770 /etc/easypanel/mautic-config-<slug>
+  bash scripts/easypanel-mounts.sh <instance>
   ```
-  Swarm bind mounts fail if the host path doesn't already exist. Then add:
-
-  | Host | Container |
-  |---|---|
-  | `/etc/easypanel/mautic-config-<slug>` | `/var/www/html/config` |
-  | `/etc/easypanel/mautic-media-<slug>/files` | `/var/www/html/media/files` |
-  | `/etc/easypanel/mautic-media-<slug>/images` | `/var/www/html/media/images` |
-  | `/etc/easypanel/mautic-media-<slug>/assets` | `/var/www/html/media/assets` |
+  New instances use `/etc/easypanel/<instance>/{config,files,images,assets}`,
+  owned by `33:33` with mode `770`. Clients deployed earlier use
+  `/etc/easypanel/mautic-media-<slug>/` and `mautic-config-<slug>`; those
+  keep working, no need to move them.
 - **Deploy**, and don't touch anything else until it finishes. Watch the
   logs for: `No Mautic schema found, running first-time install...` →
   `Install complete` → plugin reload → `Warming cache` → `Starting Apache`.

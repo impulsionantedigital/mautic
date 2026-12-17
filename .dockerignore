@@ -19,3 +19,4 @@ docs
 
 # Local developer tooling (e.g. the Mautic MCP server), not part of the app image
 tools
+scripts

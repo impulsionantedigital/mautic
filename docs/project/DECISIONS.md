@@ -341,7 +341,7 @@ EasyPanel runs Docker in Swarm mode. Unlike plain `docker run`, Swarm does
 `invalid mount config for type "bind": bind source path does not exist`.
 
 **Fix:** SSH into the EasyPanel host and `mkdir -p` the path once (e.g.
-`/etc/easypanel/mautic-media-<slug>`) before configuring the bind mount in
+`/etc/easypanel/<instance>/files`) before configuring the bind mount in
 each app (web/cron/worker all point at the same host path so they share
 uploaded media/files).
 

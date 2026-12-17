@@ -18,6 +18,7 @@ It's meant to be short. For depth, follow the links below instead of
 duplicating detail here.
 
 - **`docs/project/DEPLOYMENT.md`** — step-by-step EasyPanel setup, env vars, first deploy.
+- **`docs/easypanel-montagens.md`** — host folders and bind mounts for each new instance (pt-BR); `scripts/easypanel-mounts.sh <instance>` prints them filled in.
 - **`docs/project/DECISIONS.md`** — why things are built the way they are, one entry per decision.
 - **`docs/project/TROUBLESHOOTING.md`** — every real incident hit in production so far, with root cause and fix.
 - **`docs/specs/`** — specs for features/changes being planned. One file per initiative.
