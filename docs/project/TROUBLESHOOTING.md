@@ -181,6 +181,29 @@ through the queue.
 - Empty table but no email: it was discarded after its retries. Look for
   `Removing from transport` in the worker's `var/logs/prod-<date>.php`.
 
+## All contacts/segments vanished after a deploy
+
+**Symptom (2026-12-16):** after redeploying, login worked but there were no
+contacts, segments or campaigns, and API credentials got `invalid_client`.
+
+**Root cause:** `MAUTIC_DB_NAME` pointed at another, empty Mautic database
+on the same MySQL service. The DB user could access both, so nothing
+failed. The data was intact in the right database.
+
+**Check first, before any redeploy or reinstall:** stop `cron`/`worker`,
+then in the `web` console run
+`echo "$MAUTIC_DB_HOST $MAUTIC_DB_NAME $MAUTIC_DB_TABLE_PREFIX"` and compare
+all three apps. Fix the variable on all three and redeploy `web` first.
+
+**Prevention:** give each client's DB user access to its own database only,
+so a wrong name fails instead of opening someone else's data.
+
+**Related hazard fixed at the same time:** `entrypoint.sh` treated a
+*failed* schema check as "not installed" and ran `mautic:install`, which
+drops existing Mautic tables. It now installs only on an explicit "no" and
+otherwise stops with `Could not tell whether Mautic is installed`. Images
+built before this fix still carry the risk.
+
 ## `worker` keeps logging `restarting in 5s`
 
 **Cause:** with a `sync://` DSN, `messenger:consume email hit failed` dies

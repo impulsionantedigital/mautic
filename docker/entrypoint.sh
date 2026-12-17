@@ -66,8 +66,16 @@ case "${ROLE}" in
         # DB/admin credentials as CLI options instead of relying on the
         # file. Either way we re-render local.php afterwards so it always
         # ends up with our full parameter set.
-        if [ "$(php docker/is-schema-installed.php)" = "yes" ]; then
+        #
+        # Only an explicit "no" may install: mautic:install DROPS existing
+        # Mautic tables, so a failed check (database hiccup, wrong
+        # credentials) must stop the boot instead of looking like "no".
+        schema_installed="$(php docker/is-schema-installed.php)" || schema_installed="error"
+        if [ "${schema_installed}" = "yes" ]; then
             echo "Mautic schema already present, skipping mautic:install."
+        elif [ "${schema_installed}" != "no" ]; then
+            echo "Could not tell whether Mautic is installed in database '${MAUTIC_DB_NAME}'. Refusing to install, nothing was changed. Check MAUTIC_DB_* and the database service." >&2
+            exit 1
         else
             echo "No Mautic schema found, running first-time install..."
             rm -f config/local.php
