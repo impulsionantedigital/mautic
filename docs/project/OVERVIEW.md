@@ -81,17 +81,13 @@ duplicating detail here.
 - All three apps (`web`, `cron`, `worker`) are created and confirmed
   running: cron jobs succeed every minute/5 minutes, real email delivery
   tested and working (`mailer:test`).
-- **Async messenger tried, then turned back off (2026-09-05).**
-  `MAUTIC_MESSENGER_DSN_EMAIL`/`_HIT` were set to
-  `doctrine://default?queue_name=...` on all three apps, and `worker`
-  logs did confirm `Consuming messages from transports "email, hit,
-  failed"` — but test sends stopped arriving. Switching back to `sync://`
-  (removing/unsetting both vars) fixed delivery immediately. **Root cause
-  not yet diagnosed** — see `docs/project/TROUBLESHOOTING.md` for what's
-  known. Currently running in **sync mode**: `web`/`cron` send inline,
-  `worker` sits idle on the `failed` transport only, matching the original
-  default deploy. Don't re-enable async without checking `worker` logs
-  and the `messenger_messages` table during the test this time.
+- **Async sending is the default on `cron`/`worker` (2026-12-16)**: cron
+  only queues, worker sends; `entrypoint.sh` forces the queue DSNs on both.
+  **Not yet confirmed in production**: an earlier try (2026-09-05) was
+  rolled back because email stopped arriving, root cause unknown. On the
+  next deploy of each client, follow the checks in
+  `docs/project/DEPLOYMENT.md` ("Async sending"); see also
+  `docs/project/TROUBLESHOOTING.md`.
 - **Configuration-screen settings now persist (2026-10-28)**: they used to
   vanish on every redeploy because `config/local.php` was rewritten from
   env vars only. Fixed in `docker/render-local-config.php` (merge) +

@@ -133,6 +133,29 @@ for `campaigns:trigger`. Only decisions (e.g. "submits form") on contacts
 already in a campaign run their follow-up actions in real time
 (`RealTimeExecutioner`).
 
+## Cron only queues email, the worker sends it
+
+`entrypoint.sh` (`force_async_dsn`) replaces a missing or `sync://`
+`MAUTIC_MESSENGER_DSN_EMAIL`/`_HIT` with the `doctrine://` queue on `cron`
+and `worker` (2026-12-16).
+
+**Why:** the worker can't consume a `sync://` transport (it crash-loops),
+and an app left out when setting the vars leaves email stuck in the queue.
+Forcing both roles makes that mismatch impossible. The cost: `sync://` is no
+longer an off switch, and email from `cron` needs a running `worker`. `web`
+is not forced, so it still sends inline when the vars are unset.
+
+## Segments update every minute, not nightly
+
+`mautic:segments:update` moved from 03:00 daily to every minute
+(2026-12-16).
+
+**Why:** segments feed campaigns that run every minute; a nightly update
+held new members back for up to a day. It's a `ModeratedCommand`, so
+overlapping runs exit: if a client's segments take over a minute to rebuild,
+runs are skipped, not duplicated. If that keeps the DB busy, relax this one
+first.
+
 ## `config/local.php` is regenerated from env vars on every boot
 
 `docker/render-local-config.php` runs every time a container starts, for

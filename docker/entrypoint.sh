@@ -41,6 +41,21 @@ wait-for-db.sh
 
 ROLE="${1:-web}"
 
+# cron only queues and worker only consumes, so neither may run on sync://:
+# cron would send inline, and the worker can't read from a sync transport
+# (it would crash-loop). Overrides an explicit sync:// too, on purpose.
+force_async_dsn() {
+    local name var queue
+    for name in EMAIL HIT; do
+        var="MAUTIC_MESSENGER_DSN_${name}"
+        if [[ "${!var}" == sync://* ]]; then
+            queue="$(echo "${name}" | tr '[:upper:]' '[:lower:]')"
+            export "${var}=doctrine://default?queue_name=${queue}"
+            echo "${ROLE} role: ${var} was sync:// or unset, forced to '${!var}'."
+        fi
+    done
+}
+
 case "${ROLE}" in
     web)
         # mautic:install refuses to run ("Mautic already installed") as soon
@@ -91,12 +106,15 @@ case "${ROLE}" in
         ;;
 
     cron)
+        force_async_dsn
+        echo "Send mode: cron only queues; the worker sends actual email."
         render_local_config
         echo "Starting supercronic as www-data..."
         exec su www-data -s /bin/bash -c "supercronic -passthrough-logs /etc/mautic-crontab"
         ;;
 
     worker)
+        force_async_dsn
         render_local_config
         exec su www-data -s /bin/bash -c "/usr/local/bin/worker-consume.sh"
         ;;

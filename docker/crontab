@@ -5,14 +5,18 @@
 #
 # Reference: https://docs.mautic.org/en/setup/cron-jobs
 
+# messenger:consume is intentionally NOT scheduled here: these commands only
+# queue email, the "worker" container consumes the queue and sends it.
+
 # Every minute
 * * * * * cd /var/www/html && php bin/console mautic:messages:send --env=prod --no-debug -q
 * * * * * cd /var/www/html && php bin/console mautic:broadcasts:send --env=prod --no-debug -q
 * * * * * cd /var/www/html && php bin/console mautic:reports:scheduler --env=prod --no-debug -q
-# Campaigns every minute so short waits ("1 minute") and segment-triggered
+# Segments and campaigns every minute so short waits ("1 minute") and segment-triggered
 # entries happen within ~1 min instead of up to 5. Safe against overlap:
-# both commands extend ModeratedCommand, so a run that finds the previous
+# all three commands extend ModeratedCommand, so a run that finds the previous
 # one still going exits instead of double-processing.
+* * * * * cd /var/www/html && php bin/console mautic:segments:update --env=prod --no-debug -q
 * * * * * cd /var/www/html && php bin/console mautic:campaigns:rebuild --env=prod --no-debug -q
 * * * * * cd /var/www/html && php bin/console mautic:campaigns:trigger --env=prod --no-debug -q
 * * * * * cd /var/www/html && php bin/console mautic:webhooks:process --env=prod --no-debug -q
@@ -26,7 +30,6 @@
 # Nightly maintenance
 0 2 * * * cd /var/www/html && php bin/console mautic:iplookup:download --env=prod --no-debug -q
 0 2 * * * cd /var/www/html && php bin/console mautic:unusedip:delete --env=prod --no-debug -q
-0 3 * * * cd /var/www/html && php bin/console mautic:segments:update --env=prod --no-debug -q
 
 # mautic:campaigns:resume-stuck is intentionally NOT scheduled here: it
 # requires a specific <campaign-id> argument (no "check all campaigns"

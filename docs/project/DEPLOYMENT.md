@@ -107,9 +107,10 @@ MAUTIC_ASSET_ALLOWED_EXTENSIONS=csv,doc,docx,epub,gif,jpg,jpeg,mpg,mpeg,mp3,odt,
 - **Comando**: `/usr/local/bin/entrypoint.sh worker`
 - Same env vars (minus admin), same four bind mounts.
 - No domain. Deploy.
-- Expect: `Consuming messages from transport "failed".` — it stays quiet
-  unless something fails (or unless async transports are turned on, see
-  below).
+- Expect: `Consuming messages from transports "email, hit, failed".` and no
+  repeating `restarting in 5s`.
+- Deploy it before `cron`, or all three together: `cron` only queues email,
+  so nothing goes out until a worker is running.
 
 ## 5. Post-deploy checks
 
@@ -123,9 +124,9 @@ MAUTIC_ASSET_ALLOWED_EXTENSIONS=csv,doc,docx,epub,gif,jpg,jpeg,mpg,mpeg,mp3,odt,
   ```bash
   php bin/console mailer:test you@yourdomain.com --env=prod
   ```
-  (Tests the actual configured transport — more reliable than the
-  panel's own "Test Send" button, which per `docs/project/DECISIONS.md`
-  isn't wired to the same code path in some cases.)
+  This tests SMTP/SES only: both `mailer:test` and the panel's "Test Send"
+  button bypass the queue. To test the queue + worker, follow "Async
+  sending" below.
 
 ## S3 media storage (user uploads)
 
@@ -191,21 +192,43 @@ MAUTIC_MAILER_DSN=mautic+ses+api://ACCESS_KEY:SECRET_KEY@default?region=us-east-
 ```
 IAM policy needed: `ses:SendEmail`, `ses:SendRawEmail`, `ses:GetSendQuota`.
 
-## Async sending (currently ON in production)
+## Async sending (cron queues, worker sends)
 
-By default `MAUTIC_MESSENGER_DSN_EMAIL`/`_HIT` fall back to `sync://`
-(immediate, in-request sending — the `worker` app has nothing to do). This
-fork currently has them set to the async DSNs below on all three apps, so
-`web`/`cron` enqueue instead of sending inline, and `worker` does the real
-SMTP send. Confirm with the worker's logs:
-`Consuming messages from transports "email, hit, failed"`.
-
-To (re)enable, set on **all three apps**:
+`cron` puts email in the `messenger_messages` table and `worker` sends it.
+Set on **all three apps**, in EasyPanel (never in the Mautic UI):
 ```
 MAUTIC_MESSENGER_DSN_EMAIL=doctrine://default?queue_name=email
 MAUTIC_MESSENGER_DSN_HIT=doctrine://default?queue_name=hit
 ```
-This reuses the existing MySQL — no Redis/RabbitMQ needed.
+This reuses the existing MySQL (no Redis/RabbitMQ); the table is created on
+first use. If a var is missing or `sync://`, `entrypoint.sh` forces these
+values on `cron` and `worker`, and logs it. `web` is not forced: without
+the vars it sends its own email inline. Any other DSN is left alone, but
+must then be the same on all three apps.
+
+**Setting `sync://` no longer turns this off** for `cron`/`worker`; to go
+back, remove the `force_async_dsn` calls from `docker/entrypoint.sh`.
+
+Checking it works:
+
+1. `cron` log: `Send mode: cron only queues; the worker sends actual email.`
+2. `worker` log: `Consuming messages from transports "email, hit, failed".`
+3. Schedule an email to a small segment of your own addresses and confirm it
+   arrives. The time is read in the user's timezone, or the instance default.
+4. The queue must drain to no rows (add the table prefix, if any):
+   ```sql
+   SELECT queue_name, COUNT(*) FROM messenger_messages GROUP BY queue_name;
+   ```
+5. Look for permanent failures in the `worker` console, **before the next
+   deploy** (the log file goes away with the container):
+   ```bash
+   grep -c "Removing from transport" /var/www/html/var/logs/prod-$(date +%F).php
+   ```
+   `0` or `No such file` means none were logged.
+
+An empty queue doesn't prove delivery: without `MAUTIC_MESSENGER_DSN_FAILED`,
+an email that fails every retry is discarded, hence step 5. The container
+log doesn't list each sent email; that silence is normal.
 
 ## Scaling web beyond 1 replica
 

@@ -158,32 +158,35 @@ the sending domain in SES *before* wiring up `MAUTIC_MAILER_DSN` /
 
 ## OPEN: email stopped arriving after enabling async messenger
 
-**Status: not diagnosed. Currently mitigated by staying in sync mode.**
+**Status: root cause still not diagnosed.** On 2026-12-16 the code was
+changed to force async on `cron`/`worker` (see DECISIONS, "Cron only
+queues"), so this must be re-tested on the next deploy.
 
-**Symptom:** after setting `MAUTIC_MESSENGER_DSN_EMAIL`/`_HIT` to
-`doctrine://default?queue_name=...` on all three apps, `worker` logs
-correctly showed `Consuming messages from transports "email, hit,
-failed"`, but test emails (`mailer:test` and a real send from the UI)
-stopped being delivered. Reverting both env vars back to `sync://`
-(unset/removed) fixed delivery immediately.
+**Symptom (2026-09-05):** after setting `MAUTIC_MESSENGER_DSN_EMAIL`/`_HIT`
+to `doctrine://default?queue_name=...` on all three apps, `worker` logged
+`Consuming messages from transports "email, hit, failed"`, but test emails
+(`mailer:test` and a real send from the UI) stopped being delivered.
+Going back to `sync://` fixed delivery.
 
-**Not yet checked, worth trying first when revisiting this:**
-- `worker` container logs *at the exact moment* of a test send — did it
-  actually pick up a message from the `email` transport, and if so, did
-  it log a delivery success or an exception?
-- The `messenger_messages` table directly (`SELECT * FROM
-  messenger_messages` in phpMyAdmin/DbGate) — is it accumulating
-  unconsumed rows (worker not polling/crashing) or rows stuck with
-  `delivered_at IS NULL` and growing `attempts` (worker picking them up
-  but failing to send, e.g. hitting the SES rate limit or a DSN quirk
-  under the `doctrine://` wrapping)?
-- Whether `mailer:test`'s `SendEmailMessage` really routes through the
-  `email` transport as expected (it does per `app/config/config.php`) and
-  whether that matters differently than a real campaign send.
-- Retry/backoff settings — `RetryStrategy` (see
-  `app/bundles/MessengerBundle/Retry/RetryStrategy.php`) applies to the
-  `email`/`hit` transports; a message could be silently retrying instead
-  of failing loud.
+**What the code says:** `mailer:test` and the panel's "Test Send" button
+call the mail transport directly and never touch the queue. So the queue
+can't explain `mailer:test` failing; suspect something else that changed at
+the same time (`MAUTIC_MAILER_DSN`, SES rejection/sandbox). Real sends do go
+through the queue.
+
+**If it happens again:**
+- Run `mailer:test` in the **`worker`** console. If it fails, the problem is
+  that container's `MAUTIC_MAILER_DSN` or SES, not the queue.
+- Rows piling up in `messenger_messages`: the worker isn't consuming.
+- Empty table but no email: it was discarded after its retries. Look for
+  `Removing from transport` in the worker's `var/logs/prod-<date>.php`.
+
+## `worker` keeps logging `restarting in 5s`
+
+**Cause:** with a `sync://` DSN, `messenger:consume email hit failed` dies
+with `You cannot receive messages from the Messenger SyncTransport`.
+`entrypoint.sh` now forces the queue DSNs on `cron` and `worker`, so on a
+current image look at the error logged just above the restart line instead.
 
 ## `cron` app: `/bin/sh: 1: cron: not found`
 
